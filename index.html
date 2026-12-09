@@ -1803,8 +1803,26 @@
             qs('#image-preview').src = url;
             qs('#image-preview-container').classList.remove('hidden');
         }
+        /* Comprobantes: se suben como imagen a Supabase Storage (carpeta fotos-tag); el registro guarda solo el enlace */
+        async function uploadTagImage(u) {
+            const c = getSupabaseCreds();
+            if (!String(u).startsWith('data:') || !c.url || !c.key || !navigator.onLine) return u;
+            try {
+                const blob = await (await fetch(u)).blob(), type = blob.type || 'image/jpeg';
+                const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(x => x.toString(16).padStart(2, '0')).join('');
+                const base = c.url.replace(/\/+$/, ''), name = hash + '.jpg';
+                const hd = { apikey: c.key, 'Content-Type': type, 'Cache-Control': '31536000' };
+                if (!c.key.startsWith('sb_')) hd.Authorization = 'Bearer ' + c.key;
+                const r = await fetch(base + '/storage/v1/object/fotos-tag/' + name, { method: 'POST', headers: hd, body: blob });
+                if (!r.ok) { const t = await r.text().catch(() => ''); if (r.status !== 409 && !/exist|duplicate/i.test(t)) throw new Error(r.status + ' ' + t); }
+                return base + '/storage/v1/object/public/fotos-tag/' + name;
+            } catch (e) { console.error('uploadTagImage', e); return u; }
+        }
         async function loadImage(file) {
-            try { setPreview(await compressImage(file, 1100, 0.72)); } catch (e) { showToast('No se pudo leer la imagen', false); }
+            let u;
+            try { u = await compressImage(file, 1100, 0.72); setPreview(u); } catch (e) { showToast('No se pudo leer la imagen', false); return; }
+            const up = await uploadTagImage(u);
+            if (up !== u && qs('#debt-image-url').value === u) setPreview(up);
         }
         function viewDebtImage(did, id) {
             const d = debtors.find(x => x.id === did);
