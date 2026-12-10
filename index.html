@@ -458,7 +458,7 @@
                     <button type="button" id="btn-add-line" onclick="addDebtLine()" class="mt-2 w-full py-2 rounded-xl border border-dashed border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-50 transition"><i class="fa-solid fa-plus text-[10px]"></i> Otra autopista y monto</button>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-600 mb-1">Imagen o comprobante (opcional) <span class="font-normal text-slate-400">, también puedes pegar con Ctrl+V</span></label>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Comprobante general (opcional) <span class="font-normal text-slate-400">, para las autopistas sin foto propia; también puedes pegar con Ctrl+V</span></label>
                     <input type="file" id="debt-image-file" accept="image/*" onchange="handleImageFileSelect(event)" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs text-slate-500">
                     <input type="hidden" id="debt-image-url" value="">
                     <div id="image-preview-container" class="mt-2 hidden">
@@ -1359,11 +1359,18 @@
         function renderDebtors() {
             const c = document.getElementById('debtors-container');
             if (!debtors.length) {
-                c.innerHTML = '<div class="bg-white rounded-3xl p-8 text-center border border-slate-200 lg:col-span-2"><i class="fa-solid fa-folder-open text-slate-300 text-4xl mb-3"></i><p class="text-sm font-semibold text-slate-600">No hay deudores registrados.</p><p class="text-xs text-slate-400 mt-1">Toca + Deudor para crear el primero.</p></div>';
+                c.innerHTML = '<div class="rounded-3xl border-2 border-dashed border-amber-300 bg-gradient-to-br from-amber-50 to-orange-50 px-6 py-10 text-center lg:col-span-2"><i class="fa-solid fa-calendar-xmark text-amber-400 text-4xl mb-3"></i><p class="text-xl font-black text-amber-800">No hay datos este mes</p><p class="text-sm font-semibold text-slate-600 mt-2">No hay deudores registrados.</p><p class="text-xs text-slate-400 mt-1">Toca + Deudor para crear el primero.</p></div>';
                 return;
             }
+            const sinDatos = debtors.every(d => !d.debts.length);
+            const banner = sinDatos ? `<div class="lg:col-span-2 rounded-3xl border-2 border-dashed border-amber-300 bg-gradient-to-br from-amber-50 to-orange-50 px-6 py-10 text-center shadow-sm">
+                    <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-amber-100 text-amber-500 flex items-center justify-center"><i class="fa-solid fa-calendar-xmark text-3xl"></i></div>
+                    <p class="text-xl font-black text-amber-800">No hay datos este mes</p>
+                    <p class="text-sm text-amber-700/80 mt-2 capitalize">${new Date(currentYear, currentMonth, 1).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' })}</p>
+                    <p class="text-xs text-slate-500 mt-3">Abre un deudor y toca <i class="fa-solid fa-plus"></i> para registrar el primer cobro.</p>
+                </div>` : '';
             const B = 'w-7 h-7 rounded-lg bg-tagBlue text-white hover:bg-blue-800 flex items-center justify-center text-xs transition shadow-2xs';
-            c.innerHTML = debtors.map((d, idx) => {
+            c.innerHTML = banner + debtors.map((d, idx) => {
                 const open = d.id === openDebtorId;
                 const tot = d.debts.reduce((x, y) => x + (Number(y.amount) || 0), 0);
                 const col = DEB_COLORS[idx % DEB_COLORS.length];
@@ -1434,7 +1441,7 @@
             event.preventDefault();
             const editId = qs('#debt-edit-id').value;
             const did = qs('#debt-debtor-id').value;
-            const rows = qsa('#debt-lines .dl').map(r => ({ highway: r.querySelector('.dl-hw').value.trim(), amount: parseFloat(r.querySelector('.dl-amt').value) })).filter(r => r.amount > 0);
+            const rows = qsa('#debt-lines .dl').map(r => ({ highway: r.querySelector('.dl-hw').value.trim(), amount: parseFloat(r.querySelector('.dl-amt').value), img: r.querySelector('.dl-img').value })).filter(r => r.amount > 0);
             if (!rows.length) { showToast('Escribe al menos un monto válido', false); return; }
             const image = qs('#debt-image-url').value;
             closeModal('modal-add-debt');
@@ -1443,10 +1450,10 @@
                 if (!d) return;
                 if (editId) {
                     const x = d.debts.find(y => y.id === editId);
-                    if (x) { x.highway = rows[0].highway || 'Sin autopista'; x.amount = rows[0].amount; x.image = image; }
+                    if (x) { x.highway = rows[0].highway || 'Sin autopista'; x.amount = rows[0].amount; x.image = rows[0].img || image; }
                 } else {
                     const t = Date.now();
-                    rows.forEach((r, i) => d.debts.push({ id: 'b_' + t + '_' + i, highway: r.highway || 'Sin autopista', amount: r.amount, image }));
+                    rows.forEach((r, i) => d.debts.push({ id: 'b_' + t + '_' + i, highway: r.highway || 'Sin autopista', amount: r.amount, image: r.img || image }));
                 }
                 openDebtorId = did;
             });
@@ -1463,9 +1470,8 @@
             sel.value = d.id; sel.disabled = true;
             updateDebtFor();
             qs('#debt-lines').innerHTML = '';
-            addDebtLine(x.highway, x.amount);
+            addDebtLine(x.highway, x.amount, x.image || '');
             qs('#btn-add-line').classList.add('hidden');
-            if (x.image) setPreview(x.image);
             qs('#modal-debt-title').innerHTML = '<i class="fa-solid fa-pen text-tagBlue"></i> Editar Deuda';
             openModal('modal-add-debt');
         }
@@ -1851,17 +1857,34 @@
             inp.addEventListener('focus', show);
             inp.addEventListener('blur', () => setTimeout(() => { box.hidden = true; }, 250));
         }
-        function addDebtLine(hw = '', amt = '') {
+        function addDebtLine(hw = '', amt = '', img = '') {
             const w = document.createElement('div');
             w.className = 'dl flex items-start gap-2';
             const F = 'w-full py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-tagBlue focus:outline-none text-sm';
             w.innerHTML = `<div class="relative flex-1 min-w-0"><input type="text" class="dl-hw ${F} px-3 font-medium" placeholder="Autopista" value="${esc(hw)}" autocomplete="off"></div>
-                <div class="relative w-28 shrink-0"><span class="absolute left-3 top-2.5 text-slate-400 font-bold">$</span><input type="number" min="1" step="any" inputmode="numeric" class="dl-amt ${F} pl-7 pr-2 font-semibold" placeholder="Monto" value="${amt}"></div>
+                <div class="relative w-24 shrink-0"><span class="absolute left-3 top-2.5 text-slate-400 font-bold">$</span><input type="number" min="1" step="any" inputmode="numeric" class="dl-amt ${F} pl-7 pr-2 font-semibold" placeholder="Monto" value="${amt}"></div>
+                <label class="dl-ph relative w-10 h-10 shrink-0 rounded-xl border border-slate-300 bg-slate-50 text-slate-500 hover:border-tagBlue hover:text-tagBlue flex items-center justify-center cursor-pointer overflow-hidden transition" title="Foto de esta autopista">
+                    <i class="fa-solid fa-camera text-sm"></i><img class="dl-thumb absolute inset-0 w-full h-full object-cover hidden" alt="Foto">
+                    <input type="file" accept="image/*" class="dl-file hidden"><input type="hidden" class="dl-img" value="">
+                </label>
                 <button type="button" class="dl-rm w-9 h-10 text-slate-400 hover:text-tagRed shrink-0" title="Quitar"><i class="fa-solid fa-xmark"></i></button>`;
             qs('#debt-lines').appendChild(w);
             attachSuggest(w.querySelector('.dl-hw'));
+            const setLineImg = u => {
+                w.querySelector('.dl-img').value = u || '';
+                const t = w.querySelector('.dl-thumb');
+                t.src = u || ''; t.classList.toggle('hidden', !u);
+            };
+            if (img) setLineImg(img);
+            w.querySelector('.dl-file').onchange = async e => {
+                const f = e.target.files[0]; if (!f) return;
+                let u;
+                try { u = await compressImage(f, 1100, 0.72); setLineImg(u); } catch (er) { showToast('No se pudo leer la imagen', false); return; }
+                const up = await uploadTagImage(u);
+                if (up !== u && w.querySelector('.dl-img').value === u) setLineImg(up);
+            };
             w.querySelector('.dl-rm').onclick = () => {
-                if (qsa('#debt-lines .dl').length > 1) w.remove(); else w.querySelectorAll('input').forEach(i => i.value = '');
+                if (qsa('#debt-lines .dl').length > 1) w.remove(); else { w.querySelectorAll('input').forEach(i => i.value = ''); setLineImg(''); }
             };
             return w;
         }
