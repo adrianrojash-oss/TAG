@@ -269,7 +269,7 @@
             <!-- BADGE DE ESTADO NUBE UBICADO EN LA CABECERA AZUL -->
             <div class="flex items-center gap-2">
                 <button onclick="openModal('modal-menu-style')" class="bg-slate-900/80 hover:bg-slate-900 text-white w-8 h-8 rounded-xl shadow-inner border border-white/10 flex items-center justify-center transition" title="Elegir estilo del menú"><i class="fa-solid fa-palette text-xs text-amber-300"></i></button>
-                <button onclick="openModal('modal-supabase')" id="supabase-status-btn" class="bg-slate-900/80 hover:bg-slate-900 text-white px-2.5 py-1.5 rounded-xl shadow-inner border border-white/10 flex items-center gap-1.5 transition text-xs font-semibold" title="Nube y respaldo">
+                <button onclick="openModal('modal-supabase')" id="supabase-status-btn" style="display:none !important" class="bg-slate-900/80 hover:bg-slate-900 text-white px-2.5 py-1.5 rounded-xl shadow-inner border border-white/10 flex items-center gap-1.5 transition text-xs font-semibold" title="Nube y respaldo">
                     <i class="fa-solid fa-cloud text-slate-400 text-sm transition-colors duration-300" id="supabase-icon"></i>
                     <span id="supabase-status-text" class="hidden sm:inline text-[10px] text-slate-300 font-medium">Sin configurar</span>
                 </button>
@@ -460,7 +460,7 @@
                     <div id="debt-lines" class="space-y-2"></div>
                     <button type="button" id="btn-add-line" onclick="addDebtLine()" class="mt-2 w-full py-2 rounded-xl border border-dashed border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-50 transition"><i class="fa-solid fa-plus text-[10px]"></i> Otra autopista y monto</button>
                 </div>
-                <div>
+                <div style="display:none">
                     <label class="block text-xs font-semibold text-slate-600 mb-1">Comprobante general (opcional) <span class="font-normal text-slate-400">, para las autopistas sin foto propia; también puedes pegar con Ctrl+V</span></label>
                     <input type="file" id="debt-image-file" accept="image/*" onchange="handleImageFileSelect(event)" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs text-slate-500">
                     <input type="hidden" id="debt-image-url" value="">
@@ -1401,15 +1401,17 @@
             const B = 'w-7 h-7 rounded-lg bg-tagBlue text-white hover:bg-blue-800 flex items-center justify-center text-xs transition shadow-2xs';
             c.innerHTML = banner + debtors.map((d, idx) => {
                 const open = d.id === openDebtorId;
-                const tot = d.debts.reduce((x, y) => x + (Number(y.amount) || 0), 0);
+                const tot = d.debts.reduce((x, y) => x + (y.paid ? 0 : (Number(y.amount) || 0)), 0);
+                const todoPagado = d.debts.length > 0 && d.debts.every(y => y.paid);
                 const col = DEB_COLORS[idx % DEB_COLORS.length];
                 const rows = d.debts.map(x => `
-                    <div class="bg-white rounded-xl p-3 border border-slate-200 flex items-center justify-between gap-2 shadow-2xs">
+                    <div class="${x.paid ? 'bg-emerald-50 border-emerald-200' : 'bg-white border-slate-200'} rounded-xl p-3 border flex items-center justify-between gap-2 shadow-2xs">
                         <div class="flex items-center gap-2.5 min-w-0">
                             ${x.image ? `<img src="${x.image}" onclick="viewDebtImage('${d.id}','${x.id}')" alt="Comprobante" class="w-10 h-10 object-cover rounded-lg border border-slate-200 cursor-pointer hover:opacity-80 transition shrink-0" title="Ver comprobante">` : `<div class="w-10 h-10 bg-slate-100 rounded-lg flex items-center justify-center text-slate-400 shrink-0"><i class="fa-solid fa-road text-sm"></i></div>`}
-                            <div class="min-w-0"><h4 class="font-bold text-xs text-slate-800 truncate">${esc(x.highway)}</h4><span class="text-xs font-extrabold text-tagRed">${formatCLP(x.amount)}</span></div>
+                            <div class="min-w-0"><h4 class="font-bold text-xs text-slate-800 truncate">${esc(x.highway)}</h4><span class="text-xs font-extrabold ${x.paid ? 'text-emerald-600 line-through' : 'text-tagRed'}">${formatCLP(x.amount)}</span>${x.paid ? ' <span class="text-[10px] font-bold text-emerald-600 ml-1">Pagado</span>' : ''}</div>
                         </div>
                         <div class="flex items-center gap-1 shrink-0">
+                            <button onclick="togglePaidDebt('${d.id}','${x.id}')" class="w-8 h-8 rounded-lg ${x.paid ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-emerald-500 hover:text-white'} flex items-center justify-center text-xs transition" title="${x.paid ? 'Pagado (toca para desmarcar)' : 'Marcar pagado'}" aria-label="Pagado"><i class="fa-solid ${x.paid ? 'fa-circle-check' : 'fa-check'}"></i></button>
                             <button onclick="editDebt('${d.id}','${x.id}')" class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 hover:bg-tagBlue hover:text-white flex items-center justify-center text-xs transition" title="Editar deuda"><i class="fa-solid fa-pen"></i></button>
                             <button onclick="deleteDebt('${d.id}','${x.id}')" class="w-8 h-8 rounded-lg bg-slate-100 text-slate-500 hover:bg-tagRed hover:text-white flex items-center justify-center text-xs transition" title="Eliminar deuda"><i class="fa-solid fa-trash-can"></i></button>
                         </div>
@@ -1422,7 +1424,7 @@
                             <div class="min-w-0"><h3 class="font-bold text-slate-800 text-sm md:text-base leading-snug truncate">${esc(d.name)}</h3><p class="text-xs text-slate-500 font-medium">${d.debts.length} ${d.debts.length === 1 ? 'autopista' : 'autopistas'}</p></div>
                         </div>
                         <div class="flex items-center gap-3 shrink-0">
-                            <span class="block font-extrabold text-sm md:text-base text-tagRed">${formatCLP(tot)}</span>
+                            ${todoPagado ? '<span class="block font-extrabold text-sm md:text-base text-emerald-600"><i class="fa-solid fa-circle-check"></i> Pagado</span>' : `<span class="block font-extrabold text-sm md:text-base text-tagRed">${formatCLP(tot)}</span>`}
                             <i class="fa-solid fa-chevron-down text-slate-400 text-xs transition-transform duration-300 ${open ? 'rotate-180 text-tagBlue' : ''}"></i>
                         </div>
                     </div>
@@ -1480,12 +1482,21 @@
                 if (editId) {
                     const x = d.debts.find(y => y.id === editId);
                     if (x) { x.highway = rows[0].highway || 'Sin autopista'; x.amount = rows[0].amount; x.image = rows[0].img || image; }
+                    const t = Date.now();
+                    rows.slice(1).forEach((r, i) => d.debts.push({ id: 'b_' + t + '_' + i, highway: r.highway || 'Sin autopista', amount: r.amount, image: r.img || image }));
                 } else {
                     const t = Date.now();
                     rows.forEach((r, i) => d.debts.push({ id: 'b_' + t + '_' + i, highway: r.highway || 'Sin autopista', amount: r.amount, image: r.img || image }));
                 }
                 openDebtorId = did;
             });
+        }
+
+        function togglePaidDebt(debtorId, debtId) {
+            const d = debtors.find(x => x.id === debtorId);
+            const x = d && d.debts.find(y => y.id === debtId);
+            if (!x) return;
+            act(x.paid ? 'Marcado como pendiente' : x.highway + ' pagado', () => { x.paid = !x.paid; openDebtorId = debtorId; });
         }
 
         function editDebt(debtorId, debtId) {
@@ -1500,7 +1511,6 @@
             updateDebtFor();
             qs('#debt-lines').innerHTML = '';
             addDebtLine(x.highway, x.amount, x.image || '');
-            qs('#btn-add-line').classList.add('hidden');
             qs('#modal-debt-title').innerHTML = '<i class="fa-solid fa-pen text-tagBlue"></i> Editar Deuda';
             openModal('modal-add-debt');
         }
@@ -1575,7 +1585,7 @@
             message += `*Detalle de cobros:*\n`;
 
             debtor.debts.forEach(d => {
-                message += `• ${d.highway}: ${formatCLP(d.amount)}\n`;
+                message += `• ${d.highway}: ${formatCLP(d.amount)}${d.paid ? ' (pagado)' : ''}\n`;
             });
 
             message += `------------------------\n`;
